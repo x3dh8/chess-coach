@@ -2,7 +2,7 @@
 // Web pages can't send to Apple/Google/Mozilla push services directly (no CORS), so the app sends its already
 // encrypted and signed notification here, and this forwards it unchanged. It holds no keys and can only reach
 // push services, so it can't be used to read anything or to reach other sites.
-// Everything that isn't /push is the Chess Coach app, served as static files.
+// /backup/... is Family Game Night's nightly backup (backup.js). Everything else is the Chess Coach app, served as static files.
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /^push\.services\.mozilla\.com$/,
   /^web\.push\.apple\.com$/, /^([a-z0-9-]+\.)*push\.apple\.com$/, /^([a-z0-9-]+\.)*notify\.windows\.com$/, /^([a-z0-9-]+\.)*push\.microsoft\.com$/];
 const ORIGINS = ['https://family-game-night-a47d2.web.app', 'https://family-game-night-a47d2.firebaseapp.com'];
@@ -32,10 +32,15 @@ export async function relay(req, fetchImpl = fetch) {
   return json(req, 200, { status: r.status, text });
 }
 
+import { backupApi, runBackup } from './backup.js';
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/push') return relay(req);
+    if (url.pathname === '/backup' || url.pathname.startsWith('/backup/')) return backupApi(req, env, url);
     return env.ASSETS.fetch(req);
   },
+  // Family Game Night's nightly backup (see backup.js)
+  async scheduled(event, env, ctx) { ctx.waitUntil(runBackup(env, 'nightly')) },
 };

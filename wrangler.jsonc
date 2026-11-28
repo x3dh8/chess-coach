@@ -1,11 +1,16 @@
 {
-  // Chess Coach is served as static files. One small script answers /push for Family Game Night's notifications.
+  // Chess Coach is served as static files. A small script answers /push (Family Game Night's notifications)
+  // and /backup (Family Game Night's nightly backup, which runs at about 2:13am Mountain time).
   "name": "chess-coach",
   "main": "relay/push-relay.js",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./",
     "binding": "ASSETS",
-    "run_worker_first": ["/push"]
-  }
+    "run_worker_first": ["/push", "/backup", "/backup/*"]
+  },
+  "kv_namespaces": [
+    { "binding": "BACKUPS", "id": "e010ed3588d24560907382b5acf7b15c" }
+  ],
+  "triggers": { "crons": ["13 9 * * *"] }
 }
