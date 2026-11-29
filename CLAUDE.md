@@ -7,6 +7,8 @@ home-screen app. Hosted on Cloudflare; pushing to `main` deploys right away, so 
 - `index.html`, `app.js` — app shell, settings and saved data (`localStorage`, see `D` and `save` in `app.js`).
 - `board.js`, `pieces.js`, `rules.js` — board, piece art, move rules.
 - `engine.js` — Stockfish 18 lite (WASM in `engine/`). Bot strength uses `UCI_LimitStrength` / `UCI_Elo` / `Skill Level`.
+- `maia.js` — Maia-3 5M (human-like moves, ONNX in `engine/maia/`, built from the `maia3-js` npm package; see `engine/maia/README.md`).
+  Bots use it through `botMove` in `bots.js` and fall back to Stockfish if it can't load. Coaches, hints and Game Review stay on Stockfish.
 - `bots.js`, `people.js`, `faces.js`, `voice.js` — the 43 opponents, their faces, bios, chat and voices.
 - `analysis.js`, `review.js` — coach move labels and Game Review. `book.js`, `openings.js` — opening book.
 - `puzzles.js`, `puzzles-data.js` — 542 themed puzzles with hints and explanations.

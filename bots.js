@@ -1,6 +1,8 @@
-// Computer opponents. Every bot uses Stockfish, then picks a move the way its personality would.
+// Computer opponents. Bots play like people with Maia-3 (trained on human games) when it's available,
+// otherwise with Stockfish; either way they pick a move the way their personality would.
 import * as R from './rules.js';
 import { analyse } from './engine.js';
+import { maiaPredict } from './maia.js';
 import { PV, hanging } from './analysis.js';
 
 import { PEOPLE, COACH_PEOPLE, VOICES, LEVELS } from './people.js';
@@ -69,11 +71,14 @@ function repertoireMove(bot, s, sans) {
   const m = R.sanToMove(s, opts[Math.floor(Math.random() * opts.length)]); return m ? R.moveToUci(m) : null;
 }
 // Pick a move for `bot` (or a coach playing at `rating`) in position s. sans = game so far.
-export async function botMove(bot, s, sans, rating = bot.rating) {
+// o.human: play like a person with Maia (falls back to Stockfish if Maia isn't available).
+// o.oppRating: the rating of the person they're playing. o.history: earlier positions as FENs, oldest first.
+export async function botMove(bot, s, sans, rating = bot.rating, o = {}) {
   const L = R.legalMoves(s); if (!L.length) return null;
   const rep = repertoireMove(bot, s, sans); if (rep) return { uci: rep, book: true };
   const fen = R.toFEN(s);
   if (bot.style === 'max' || rating >= 3000) { const r = await analyse(fen, { movetime: 1500, tag: 'bot' }); return { uci: r.best || R.moveToUci(L[0]), eval: r.lines[0] ? ev(r.lines[0]) : null } }
+  if (o.human) { const r = await humanMove(bot, s, L, rating, o); if (r) return r }
   if (rating >= 2000) { const r = await analyse(fen, { movetime: 900, elo: rating, tag: 'bot' }); return { uci: r.best || R.moveToUci(L[0]), eval: r.lines[0] ? ev(r.lines[0]) : null } }
   const p = params(rating);
   if (Math.random() < p.random) return { uci: R.moveToUci(humanSlip(s, L, rating)), slip: true };
@@ -89,6 +94,26 @@ export async function botMove(bot, s, sans, rating = bot.rating) {
 }
 
 const ev = l => l.mate != null ? (l.mate > 0 ? 9999 - l.mate : -9999 - l.mate) : l.cp;
+// Maia's winning chance (0..1, draws count half) as centipawns, the same scale Stockfish uses (Lichess formula).
+const winToCp = w => { w = Math.min(.999, Math.max(.001, w)); return Math.round(Math.log(w / (1 - w)) / .00368208) };
+// A move the way a person at `rating` would play it: sampled from Maia's prediction of human moves, nudged by
+// the bot's personality. Returns null if Maia isn't available, so the caller uses Stockfish instead.
+async function humanMove(bot, s, L, rating, o) {
+  const p = await maiaPredict(R.toFEN(s), { elo: rating, oppElo: o.oppRating, history: o.history || [] });
+  if (!p) return null;
+  const evNow = winToCp(p.win);
+  // never miss mate in 1 above beginner level (same rule as the Stockfish bots)
+  if (rating >= 600) for (const m of L) { const ns = R.makeMove(s, m); if (R.inCheck(ns, ns.turn) && !R.legalMoves(ns).length) return { uci: R.moveToUci(m), eval: 9999, maia: true } }
+  let c = p.moves.map(([uci, pr]) => ({ uci, pr, m: R.uciToMove(s, uci, L) })).filter(x => x.m && x.pr > 0);
+  if (!c.length) return null;
+  // only the moves people really play here (drop the long tail of 5%), a bit sharper for strong players
+  let cum = 0; c = c.filter(x => (cum += x.pr) - x.pr < .95);
+  const T = rating >= 2000 ? .7 : 1;
+  const w = c.map(x => Math.pow(x.pr, 1 / T) * Math.exp(Math.min(120, styleBonus(bot.style, s, x.m)) / 60));
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < c.length; i++) { r -= w[i]; if (r <= 0) return { uci: c[i].uci, eval: evNow, maia: true } }
+  return { uci: c[0].uci, eval: evNow, maia: true };
+}
 // The kind of mistake a real person makes: a move that looks good at a glance
 // (grabbing material, giving check, developing, going for the centre) without checking if it's safe.
 function humanSlip(s, L, rating) {
