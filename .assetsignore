@@ -4,3 +4,4 @@ relay
 wrangler.jsonc
 .assetsignore
 node_modules
+CLAUDE.md

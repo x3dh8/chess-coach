@@ -1,0 +1,25 @@
+# Chess Coach — notes for Claude
+
+Personal chess training app (plain HTML + JavaScript modules, no build step), installed on iPhone as a
+home-screen app. Hosted on Cloudflare; pushing to `main` deploys right away, so work on a branch and open a pull request.
+
+## Layout
+- `index.html`, `app.js` — app shell, settings and saved data (`localStorage`, see `D` and `save` in `app.js`).
+- `board.js`, `pieces.js`, `rules.js` — board, piece art, move rules.
+- `engine.js` — Stockfish 18 lite (WASM in `engine/`). Bot strength uses `UCI_LimitStrength` / `UCI_Elo` / `Skill Level`.
+- `bots.js`, `people.js`, `faces.js`, `voice.js` — the 43 opponents, their faces, bios, chat and voices.
+- `analysis.js`, `review.js` — coach move labels and Game Review. `book.js`, `openings.js` — opening book.
+- `puzzles.js`, `puzzles-data.js` — 542 themed puzzles with hints and explanations.
+- `relay/push-relay.js` — small Worker for `/push` and `/backup` (nightly backup cron, KV `BACKUPS`).
+
+## Rules
+- **Offline cache:** `sw.js` lists every app file in `FILES` and caches them under version `V`.
+  When you add a file, add it to `FILES`. When you change any app file, bump `V` (for example `chess-v6` → `chess-v7`),
+  or phones keep the old version.
+- Don't break saved data: new settings need defaults in `DEF` so old saves still load.
+- Stockfish is GPLv3; keep its notice. Piece art, sounds and puzzles are original to this project.
+
+## Checking your work
+- Run locally: `python3 -m http.server 8000`, then open http://localhost:8000.
+- `node --check *.js` catches syntax errors.
+- Test on a narrow phone-sized screen; this is used mostly on iPhone.
