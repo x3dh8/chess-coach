@@ -2,6 +2,8 @@
 
 Personal chess training app (plain HTML + JavaScript modules, no build step), installed on iPhone as a
 home-screen app. Hosted on Cloudflare; pushing to `main` deploys right away, so work on a branch and open a pull request.
+**Merging:** the owner wants Claude to merge its own pull requests: test the change for bugs first (see Checking your work),
+then merge it (squash) and say it's live, with the PR link. Don't merge if a test fails or a check on the PR fails; say what's wrong instead.
 
 ## Layout
 - `index.html`, `app.js` — app shell, settings and saved data (`localStorage`, see `D` and `save` in `app.js`).
