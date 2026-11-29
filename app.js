@@ -3,6 +3,7 @@ import * as R from './rules.js';
 import { createBoard } from './board.js';
 import { pieceSVG, SETS } from './pieces.js';
 import { analyse, clearQueue } from './engine.js';
+import { maiaLoad, maiaStatus } from './maia.js';
 import { BOTS, COACHES, COACH_LINES, LEGACY, LEVELS, STYLE_NAMES, botMove, pick, line, moodFor, levelOf } from './bots.js';
 import { faceSVG } from './faces.js';
 import * as voice from './voice.js';
@@ -16,7 +17,7 @@ import { puzzleView, learnView } from './puzzles.js';
 
 /* ---------- saved data ---------- */
 const KEY = 'cxa1';
-const DEF = { set: { theme: 'green', pieces: 'classic', sound: true, coords: true, dots: true, anim: true, autoQ: false, premove: true, evalbar: false, voice: true, accents: true, engine: 'builtin', azKey: '', azRegion: '' }, rating: 800, ratingHist: [], puzRating: 800, puzHist: [], games: [], cur: null, solved: {}, rushBest: 0, daily: {}, themeDone: {}, pick: { bot: 'olive', color: 'w', tc: 'none', coach: 'coach_sam', coachLevel: 800 } };
+const DEF = { set: { theme: 'green', pieces: 'classic', sound: true, coords: true, dots: true, anim: true, autoQ: false, premove: true, evalbar: false, voice: true, accents: true, engine: 'builtin', azKey: '', azRegion: '', human: true }, rating: 800, ratingHist: [], puzRating: 800, puzHist: [], games: [], cur: null, solved: {}, rushBest: 0, daily: {}, themeDone: {}, pick: { bot: 'olive', color: 'w', tc: 'none', coach: 'coach_sam', coachLevel: 800 } };
 export let D = (() => { try { const d = JSON.parse(localStorage.getItem(KEY)); return d ? { ...DEF, ...d, set: { ...DEF.set, ...d.set }, pick: { ...DEF.pick, ...d.pick } } : structuredClone(DEF) } catch (e) { return structuredClone(DEF) } })();
 let saveT = null;
 export const save = (now) => { clearTimeout(saveT); const f = () => { try { localStorage.setItem(KEY, JSON.stringify(D)) } catch (e) { toast('Storage is full') } }; now ? f() : (saveT = setTimeout(f, 300)) };
@@ -88,6 +89,7 @@ function home() {
 function pickBot() {
   const P = D.pick;
   if (!BOTS.find(x => x.id === P.bot)) P.bot = 'priya';
+  if (D.set.human) maiaLoad(); // get the human-like engine ready while you choose
   let greet = null;
   const draw = (scroll) => {
     const b = BOTS.find(x => x.id === P.bot), lv = levelOf(b.rating);
@@ -235,7 +237,8 @@ function gameView() {
     thinking = true; controls(); refreshFace();
     const ply = G.moves.length, t0 = Date.now(), s = S(), L = R.legalMoves(s);
     let r = null;
-    try { r = await botMove(opp.rating ? opp : { ...opp, style: 'solid', rep: [] }, s, gd.sans, G.oppRating) } catch (e) { console.warn(e) }
+    const human = !coach && D.set.human && !opp.engine, n = gd.states.length - 1; // coaches keep Stockfish
+    try { r = await botMove(opp.rating ? opp : { ...opp, style: 'solid', rep: [] }, s, gd.sans, G.oppRating, { human, oppRating: D.rating, history: human ? gd.states.slice(Math.max(0, n - 7), n).map(R.toFEN) : [] }) } catch (e) { console.warn(e) }
     if (!alive || G !== D.cur || G.moves.length !== ply || over()) { thinking = false; refreshFace(); return }
     const m = r && R.uciToMove(s, r.uci);
     // think like a person: quick with book moves and recaptures, longer when it's complicated
@@ -433,6 +436,7 @@ function gameView() {
   if (!G.moves.length) say = coach ? { who: 'opp', text: esc(lines.hi[0]) } : opp.voice && line(opp, 'hi') ? { who: 'opp', text: esc(line(opp, 'hi')) } : null;
   if (!coach && opp.voice) { mood = G._botEval != null ? moodFor(opp, G._botEval) : 'smile'; refreshFace() }
   bubble();
+  if (!coach && D.set.human && !opp.engine) maiaLoad(); // start loading while you think about your first move
   if (!myTurn()) setTimeout(botTurn, 600); else if (coach) prepCoach();
   const onKey = e => { if (e.key === 'ArrowLeft') $('[data-nav="1"]').click(); if (e.key === 'ArrowRight') $('[data-nav="2"]').click() };
   addEventListener('keydown', onKey);
@@ -450,6 +454,9 @@ function settings() {
       <h2>Pieces</h2><div class="themes">${Object.entries(SETS).map(([k, v]) => `<button class="pset ${S.pieces === k ? 'on' : ''}" data-ps="${k}" aria-label="${v.name}">${pieceSVG('N', k)}</button>`).join('')}</div>
       <div class="card" style="margin-top:1rem;padding:.2rem .9rem">
         ${tog('sound', 'Sounds')}${tog('anim', 'Slide pieces')}${tog('dots', 'Show legal moves')}${tog('coords', 'Coordinates')}${tog('premove', 'Premoves', 'Make your next move while the bot is thinking')}${tog('autoQ', 'Always promote to queen')}
+      </div>
+      <h2>Bots</h2><div class="card" style="padding:.2rem .9rem">
+        ${tog('human', 'Human-like bots', `Bots play like real people at their rating (Maia-3). Off: Stockfish plays for them. Game Review and coaches always use Stockfish.${S.human ? ` <br>${{ ready: '✅ Ready', loading: '⏳ Loading…', failed: '⚠️ Couldn’t load on this device, using Stockfish', idle: 'Loads when you start a game' }[maiaStatus()]}` : ''}`)}
       </div>
       <h2>Voices</h2><div class="card" style="padding:.2rem .9rem">
         ${tog('voice', 'Voices', 'Opponents and coaches talk out loud')}${tog('accents', 'Accents', 'People sound like they’re from their country')}
